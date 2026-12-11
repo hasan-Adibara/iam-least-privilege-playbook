@@ -116,6 +116,25 @@ Rendered practically in Athena or a SIEM lookup against a 90-day per-principal b
 
 Three surfaces the granted-used gap implies that no program I have reviewed scores. First, group-to-role inheritance in identity providers: the graph walk usually stops at cloud roles, but the Okta/Entra group that grants the role is an edge with its own decay, and nobody re-scopes the group. Second, session policies and SC2 switching in Azure: PIM activation windows are the exception mechanism by another name, and activation logs are rarely diffed against what was actually done during the window. Third, cross-cloud identity: the engineer whose AWS role is least-privilege but whose GCP identity holds editor because "the migration is still running" -- the gap is per-cloud, and the attacker reads across clouds even when the program does not.
 
+## Proof of concept
+
+`v5-poc/iam-least-privilege-playbook-poc.py` is the granted-used gap as code: it reads a policy export and a usage log (its own AWS-shaped fixtures, or yours), flags wildcard grants, PassRole escalation hops, and every granted action with zero uses in the window. On the fixtures it exits 1 with:
+
+```python
+                if action == "sts:PassRole":
+                    for res in st.get("Resource", []):
+                        role = res.rsplit("/", 1)[-1]
+                        print("[ESCALATION] %s --PassRole--> %s "
+                              "(check the target role's own grants)"
+                              % (name, role))
+```
+
+Expected: three `[WILDCARD]` rows, one `[ESCALATION] ci-runner --PassRole--> deploy-role`, two `[UNUSED]` rows, closing with `gap: 2 of 6 granted actions never used in the window`. Feed it a 90-day CloudTrail export and the same report becomes your scoping diff.
+
+## The lab
+
+`v5-lab/iam-least-privilege-playbook-lab.yml` runs the analyzer in a container against the fixture pair; against your own account, feed it `iam get-account-authorization-details` output plus a usage log and gate the monthly scoping review on exit code.
+
 ---
 
 **Hasan Adibara** -- Pentest Team Lead (MTN Irancell), Red Team Operations, Web & Network Penetration Testing. PTES / OWASP / MITRE ATT&CK.
