@@ -1,0 +1,24 @@
+# Lab for iam-least-privilege-playbook. The analysis is offline -- policy
+# JSON in, usage log in, gap out -- so the container exists to make the
+# workflow repeatable and to prove the script runs clean on a fresh box.
+#
+# One-shot (from this directory):
+#   docker compose up -d
+#   docker compose exec analyzer python /poc.py /srv/policy.json /srv/usage.log
+#   # or from the host: python ../v5-poc/iam-least-privilege-playbook-poc.py
+#   docker compose down -v
+#
+# Against YOUR estate (no container needed):
+#   aws iam get-account-authorization-details --query 'Policies' > policy.json
+#   # CloudTrail export filtered to eventSource/action, as "name action count"
+#   python ../v5-poc/iam-least-privilege-playbook-poc.py policy.json usage.log
+# Remediation order is the [ESCALATION] lines first, then the wildcards,
+# then every [UNUSED] row that survives a 90-day window.
+
+services:
+  analyzer:
+    image: python:3.12-alpine
+    volumes:
+      - ../v5-poc/iam-least-privilege-playbook-poc.py:/poc.py:ro
+      - ./iam-least-privilege-playbook-fixture:/srv:ro
+    command: python /poc.py /srv/policy.json /srv/usage.log
